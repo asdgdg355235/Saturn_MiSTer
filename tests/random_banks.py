@@ -7,7 +7,8 @@ from cocotb.triggers import FallingEdge, RisingEdge, Timer
 
 
 @cocotb.test()
-async def address_aliases(dut):
+@cocotb.parametrize(write_period=[10, 14])
+async def address_aliases(dut, write_period):
     rng = random.Random(3617)
     vertices = [(r, g, b) for r in range(17) for g in range(17) for b in range(17)]
     values = rng.sample(range(1 << 36), len(vertices))
@@ -15,7 +16,7 @@ async def address_aliases(dut):
     rng.shuffle(indices)
     dut.wr.value = 0
     dut.rgb.value = 0
-    cocotb.start_soon(Clock(dut.wr_clk, 14, unit="ns").start())
+    cocotb.start_soon(Clock(dut.wr_clk, write_period, unit="ns").start())
     cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
     for i in indices:
         await FallingEdge(dut.wr_clk)

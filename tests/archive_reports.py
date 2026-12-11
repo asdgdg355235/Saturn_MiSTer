@@ -18,7 +18,7 @@ with tarfile.open(args.archive,"w:gz") as out:
         out.addfile(entry,io.BytesIO(raw))
     for pattern in ("Saturn.qsf","Saturn.sdc","Saturn.qpf","sys/sys_top.sdc","sys/sys.qip",
                     "*.log","output_files/*.rpt","output_files/*.summary","output_files/*.smsg",
-                    "files.qip","sys/sys.tcl","sys/pll_q17.qip","rtl/pll.qip","rtl/pll/pll_0002.v",
+                    "files.qip","sys/sys.tcl","sys/sys_analog.tcl","sys/pll_q17.qip","rtl/pll.qip","rtl/pll/pll_0002.v",
                     "output_files/*.pin","timing/**/*.rpt","timing/**/*.txt","timing/**/*.sdc",
                     "netlist/*.vo","netlist/*.txt"):
         for path in sorted(tree.glob(pattern)):
