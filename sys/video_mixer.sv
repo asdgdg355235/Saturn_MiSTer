@@ -1,3 +1,4 @@
+`include "sys/component_config.vh"
 //
 //
 // Copyright (c) 2017,2021 Alexey Melnikov
@@ -28,6 +29,10 @@ module video_mixer
 
 	input            ce_pix,    // input pixel clock or clock_enable
 
+`ifdef SATURN_COMPONENT_ACTIVE
+    output reg [23:0] COMPONENT_RGB,
+    output reg COMPONENT_NATIVE,
+`endif
 	input            scandoubler,
 	input            hq2x, 	    // high quality 2x scaling
 
@@ -88,6 +93,13 @@ always @(posedge CLK_VIDEO) begin
 	frz  <= frz1;
 end
 
+`ifdef SATURN_COMPONENT_ACTIVE
+// Declare the shared RGB nets in module scope. Strict Verilog simulators create
+// implicit one-bit nets for the legacy generate-local names used outside their block.
+wire [DWIDTH_SD:0] R_in = frz ? 0 : ((GAMMA && HALF_DEPTH) ? {R,R} : R);
+wire [DWIDTH_SD:0] G_in = frz ? 0 : ((GAMMA && HALF_DEPTH) ? {G,G} : G);
+wire [DWIDTH_SD:0] B_in = frz ? 0 : ((GAMMA && HALF_DEPTH) ? {B,B} : B);
+`else
 generate
 	if(GAMMA && HALF_DEPTH) begin
 		wire [7:0] R_in  = frz ? 8'd0 : {R,R};
@@ -99,7 +111,21 @@ generate
 		wire [DWIDTH:0] B_in = frz ? 1'd0 : B;
 	end
 endgenerate
+`endif
 
+`ifdef SATURN_COMPONENT_ACTIVE
+wire [23:0] raw_rgb;
+reg [23:0] raw_delay;
+reg native_delay;
+always @(posedge CLK_VIDEO) begin
+    raw_delay <= raw_rgb;
+    native_delay <= !scandoubler;
+    if (CE_PIXEL) begin
+        COMPONENT_RGB <= raw_delay;
+        COMPONENT_NATIVE <= native_delay;
+    end
+end
+`endif
 wire hs_g, vs_g;
 wire hb_g, vb_g;
 wire [DWIDTH_SD:0] R_gamma, G_gamma, B_gamma;
@@ -112,6 +138,9 @@ generate
 			.clk_vid(CLK_VIDEO),
 			.ce_pix(ce_pix),
 
+`ifdef SATURN_COMPONENT_ACTIVE
+            .raw_rgb(raw_rgb),
+`endif
 			.gamma_en(gamma_bus[19]),
 			.gamma_wr(gamma_bus[18]),
 			.gamma_wr_addr(gamma_bus[17:8]),
@@ -130,6 +159,9 @@ generate
 			.RGB_out({R_gamma,G_gamma,B_gamma})
 		);
 	end else begin
+`ifdef SATURN_COMPONENT_ACTIVE
+        assign raw_rgb = HALF_DEPTH ? {R_in,R_in,G_in,G_in,B_in,B_in} : {R_in,G_in,B_in};
+`endif
 		assign gamma_bus[21] = 0;
 		assign {R_gamma,G_gamma,B_gamma} = {R_in,G_in,B_in};
 		assign {hs_g, vs_g, hb_g, vb_g} = {frz_hs, frz_vs, frz_hbl, frz_vbl};

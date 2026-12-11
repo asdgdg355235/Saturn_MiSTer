@@ -1,3 +1,4 @@
+`include "sys/component_config.vh"
 //============================================================================
 //  This program is free software; you can redistribute it and/or modify it
 //  under the terms of the GNU General Public License as published by the Free
@@ -1986,6 +1987,10 @@ module emu
 	(
 		.*,
 	
+`ifdef SATURN_COMPONENT_ACTIVE
+        .COMPONENT_RGB(COMPONENT_RGB),
+        .COMPONENT_NATIVE(COMPONENT_NATIVE),
+`endif
 		.ce_pix(DCLK),	
 		.scandoubler(scandoubler),
 		.hq2x(hq2x),	
