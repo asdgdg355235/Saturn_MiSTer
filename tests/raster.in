@@ -1,0 +1,18 @@
+`include "sys/component_config.vh"
+module raster(input clk_sys,DCLK,FIELD,INTERLACE,HS_N,VS_N,HBL_N,VBL_N,
+    input [1:0] HRES,VRES,input [7:0] R,G,B,input blend,crop,gun1,gun2,
+    output [7:0] VGA_R,VGA_G,VGA_B, output VGA_DE,VGA_F1,VGA_HS,VGA_VS,CE_PIXEL,
+    output [23:0] COMPONENT_RGB,output COMPONENT_NATIVE);
+    wire [127:0] status = (128'(blend)<<50) | (128'(crop)<<64);
+    wire CLK_VIDEO; wire HDMI_FREEZE=0,forced_scandoubler=0;
+    wire [1:0] VGA_SL;
+    wire [21:0] gamma_bus;
+    assign gamma_bus[20:0]={clk_sys,20'b0};
+    wire [2:0] lg_p1_target={2'b00,gun1},lg_p2_target={1'b0,gun2,1'b0};
+    wire lg_p1_ena=1,lg_p2_ena=1;
+    wire [1:0] gun_p1_cross_size=0,gun_p2_cross_size=0,ar=0;
+    wire [11:0] HDMI_WIDTH=1920,HDMI_HEIGHT=1080,arx=4,ary=3;
+    wire [12:0] VIDEO_ARX,VIDEO_ARY;
+    @CROP@
+    @VIDEO@
+endmodule

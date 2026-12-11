@@ -1,0 +1,37 @@
+`timescale 1ns/1ps
+module bus_tb(input clk, rst, sel, strobe, vs, pal, dotsel, cfg_reset, CLK_50M, cfg_waitrequest,
+    input bios,game, input [15:0] din, input [96:0] cd_in, input [23:0] rgb,
+    output console_reset,output [96:0] cd_out, output [15:0] response, output cd_owner, wr, enabled, selected,
+    output [23:0] dac, output [4:0] r,g,b, output [35:0] value, output [9:0] cd_count,
+    output reg cfg_write,output reg [5:0] cfg_address, output reg [31:0] cfg_data);
+    wire PAL=pal, SMPC_DOTSEL=dotsel, reset_pll=cfg_reset;
+    @RECONFIG@
+    wire clk_sys=clk,RESET=rst;
+    wire [127:0] status={127'b0,game};
+    wire [1:0] buttons=0;
+    wire [7:0] ioctl_index=0;
+    wire ioctl_download=bios;
+    @DOWNLOAD@
+    @CONSOLE@
+    assign console_reset=rst_sys;
+    wire [45:0] hps;
+    wire [35:0] ext;
+    assign hps[35:33]={1'b0,sel,strobe};
+    assign hps[31:16]=din;
+    assign hps[45:38]={3'd0,clk,2'd0,1'b0,vs};
+    wire [15:0] reply;
+    assign response=hps[15:0]|reply;
+    assign cd_owner=ext[32];
+    assign cd_count=cd.byte_cnt;
+    hps_io #(.CONF_STR("Saturn;;"),.WIDE(1),.VDNUM(2)) io(
+        .clk_sys(clk),.HPS_BUS(hps),.EXT_BUS(ext));
+    hps_ext cd(.clk_sys(clk),.EXT_BUS(ext),.cd_in(cd_in),.cd_out(cd_out));
+    // Stock cd_out has no reset. Model a known power-up value for toggle checks.
+    initial cd.cd_out=0;
+    component_upload upload(hps[36],clk,rst,sel,strobe,din,vs,1'b1,reply,enabled,wr,r,g,b,value,selected);
+    component_video #(.SEPARATE_RGB(1)) video(
+        .clk(clk),.wr_clk(hps[36]),.wr(wr),.enable(enabled),.ypbpr_en(1'b1),
+        .wr_r(r),.wr_g(g),.wr_b(b),.wr_value(value),.hsync(1'b0),.vsync(vs),
+        .csync(1'b0),.de(!console_reset),.din(24'h123456),.uncorrected_rgb(rgb),.dout(dac),
+        .reset(rst),.selected(selected));
+endmodule
