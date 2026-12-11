@@ -58,6 +58,8 @@ always@(posedge clk_sys) begin
 		dout_en <= 0;
 		io_dout <= 0;
 		byte_cnt <= 0;
+		// An empty select pulse must not repeat the previous CD_SET completion.
+		cmd <= 0;
 		if(cmd == 'h35 && old_io_enable) cd_out[96] <= ~cd_out[96]; 
 	end
 	else if(io_strobe) begin
