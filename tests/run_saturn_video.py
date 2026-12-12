@@ -1,5 +1,6 @@
 """Compile unedited Saturn routing fragments with the real video modules."""
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -23,6 +24,7 @@ with tempfile.TemporaryDirectory() as d:
         tb = tb.replace(token,s[lo:s.index(end,lo)])
     (tmp/'raster.sv').write_text(tb)
     subprocess.run(['verilator','--cc','--exe','--build','-Wno-fatal','-DMISTER_COMPONENT_LUT',
+        *(['-DMISTER_ANALOG_ONLY'] if '--analog' in sys.argv else []),
         '--top-module','raster','--Mdir',tmp/'obj',tmp/'raster.sv',root/'tests/raster.cpp',
         'rtl/cofi.sv','sys/video_mixer.sv','sys/video_freezer.sv','sys/gamma_corr.sv',
         'sys/video_freak.sv','sys/math.sv',tmp/'hq2x.sv','sys/scandoubler.v'],cwd=root,check=True)

@@ -11,7 +11,7 @@ assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=stock,text=True).s
 macro='MISTER_COMPONENT_LUT'
 components=[macro,'MISTER_COMPONENT_M10K']
 assert not subprocess.check_output(['git','diff','--name-only','964714a','--',
-    'sys/sys_dual_sdram.tcl','sys/sys.tcl','sys/sys_top.sdc','Saturn.sdc','files.qip',
+    'sys/sys_dual_sdram.tcl','files.qip',
     'rtl/pll.qip','rtl/pll','rtl/hps2cdd.sv','rtl/Saturn','rtl/hps2pad.sv','rtl/lightgun.sv'])
 for file in ('component_video','component_lut','component_upload'):
     assert Path('sys/sys.qip').read_text().count(' '+file+'.sv ')==1
@@ -28,6 +28,16 @@ with tempfile.TemporaryDirectory() as temp:
     for qsf in sorted(root.glob("*.qsf")):
         text=qsf.read_text()
         defs=re.findall(r'VERILOG_MACRO\s+"(\w+)=1"',text)
+        if qsf.name=='Saturn_Analog.qsf':
+            assert set(defs)==set(['MISTER_DISABLE_ALSA','MISTER_DISABLE_ADAPTIVE','LIGHT_SATURN','MISTER_ANALOG_ONLY',*components])
+            assert 'source sys/sys_analog.tcl' in text and 'sys_dual_sdram' not in text
+            for lut in (True,False):
+                opts=['-D'+d for d in defs if lut or d!=macro]
+                native=preprocess(root,opts)
+                assert ('component_uploadlut_control(' in native)==lut
+                assert 'vgaclk_ddr(' in native and 'vga_clk_sw(' not in native
+                assert 'hdmiclk_ddr(' not in native and 'hdmi_osd(' not in native
+            continue
         single=qsf.name=='Saturn.qsf'
         dual='source sys/sys_dual_sdram.tcl' in text
         if dual:

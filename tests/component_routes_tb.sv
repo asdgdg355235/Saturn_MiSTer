@@ -38,17 +38,29 @@ module component_routes_tb;
     reg [3:0] flags;
     integer count=0, k;
     initial begin
+`ifdef MISTER_ANALOG_ONLY
+        force dut.clk_vid=vid; force dut.clk_sys=sys;
+`else
         force dut.clk_vid=vid; force dut.clk_sys=sys; force dut.clk_hdmi=vid; force dut.hdmi_tx_clk=vid;
+`endif
         force dut.reset=re; force dut.io_uio=uio; force dut.io_strobe=strobe; force dut.io_din=din;
         force dut.io_dout=0; // System UIO decoder remains connected.
         force dut.mcp_en=1; force dut.sd_cd=0; force dut.csync_en=0;
+`ifdef MISTER_ANALOG_ONLY
+        force dut.av_dis=0;
+`else
         force dut.av_dis=0; force dut.vga_fb=0; force dut.vga_scaler=0;
+`endif
         force dut.VGA_DISABLE=0; force dut.ypbpr_en=1; force dut.yc_en=0;
         force dut.component_native=1; force dut.component_rgb=raw;
         force dut.r_out=source[23:16]; force dut.g_out=source[15:8]; force dut.b_out=source[7:0];
         force dut.de_emu=de; force dut.scanlines=0; force dut.hs_fix=hs; force dut.vs_fix=vs;
         force dut.vga_osd.osd_de=0; force dut.ce_pix=1;
+`ifdef MISTER_ANALOG_ONLY
+        force dut.vga_force_scaler=1;
+`else
         force dut.direct_video=0; force dut.hdmi_data_osd=24'hf51183; force dut.hdmi_de_osd=1;
+`endif
         repeat(8) @(negedge vid); re=0; field();
         if(!$value$plusargs("trace=%s",trace) || !$value$plusargs("expected=%h",expected)) $fatal;
         fd=$fopen(trace,"r"); if(!fd) $fatal;
@@ -59,8 +71,12 @@ module component_routes_tb;
         end
         $fclose(fd);
         check_mode(1);
+`ifdef MISTER_ANALOG_ONLY
+        if(pins!==expected || dut.HDMI_TX_D!==0) $fatal(1,"component output");
+`else
         if(pins!==expected || dut.HDMI_TX_D!==24'hf51183 || dut.dv_data_osd!==source)
             $fatal(1,"native/HDMI %h expected %h, HDMI %h direct %h",pins,expected,dut.HDMI_TX_D,dut.dv_data_osd);
+`endif
         force dut.mcp_en=0; force dut.sd_cd=1; #1;
         if(pins!==expected) $fatal(1,"card detect DAC route");
         force dut.sd_cd=0; force dut.SD_CLK=1; force dut.SD_MOSI=0; force dut.SD_CS=1; #1;
@@ -85,23 +101,39 @@ module component_routes_tb;
         force dut.sog=1; force dut.csync_en=1; repeat(20) @(negedge vid);
         if(dut.LED_HDD!==( ~dut.vga_cs) || dut.VGA_HS!==~dut.vga_cs || dut.VGA_VS!==1'b1) $fatal(1,"composite sync routing");
         force dut.csync_en=0;
+`ifdef MISTER_ANALOG_ONLY
+        if(dut.HDMI_TX_D!==0 || pins!==expected) $fatal(1,"native pins");
+`else
         force dut.direct_video=1; repeat(12) @(negedge vid);
         if(dut.HDMI_TX_D!==source || pins!==expected) $fatal(1,"direct HDMI with component active");
         force dut.direct_video=0;
+`endif
         force dut.vga_osd.osd_pixel=1; force dut.vga_osd.osd_de=7; repeat(9) @(negedge vid);
         if(dut.component_osd!=={3'b111,raw[23:19],3'b110,raw[15:11],3'b110,raw[7:3]} ||
            dut.vga_data_osd!=={3'b111,source[23:19],3'b110,source[15:11],3'b110,source[7:3]}) $fatal(1,"OSD split");
         force dut.vga_osd.osd_de=0;
         force dut.ypbpr_en=0; check_mode(0); if(pins!==source) $fatal(1,"RGB");
+`ifdef MISTER_ANALOG_ONLY
+        force dut.ypbpr_en=1;
+        word(1); word('h1424); finish_cmd(); check_mode(1);
+        if(dut.vga_fb || dut.vga_scaler || pins!==expected) $fatal(1,"scaled request stole native path");
+        force dut.yc_en=1; force dut.yc_o=24'h5aba7e; check_mode(0);
+        if(pins!==24'h5aba7e) $fatal(1,"analog-only YC");
+`else
         force dut.ypbpr_en=1; force dut.vga_scaler=1; check_mode(0);
         if(pins!==dut.vgas_o || (^pins)===1'bx) $fatal(1,"scaler");
         force dut.vga_scaler=0; force dut.vga_fb=1; check_mode(0);
         if(pins!==dut.vgas_o) $fatal(1,"framebuffer");
         force dut.vga_fb=0; force dut.yc_en=1; force dut.yc_o=24'h5aba7e; check_mode(0);
         if(pins!==24'h5aba7e || dut.dv_data_osd!==24'h5aba7e) $fatal(1,"YC");
+`endif
         force dut.yc_en=0; force dut.component_native=0; check_mode(0);
         force dut.component_native=1; force dut.av_dis=1; check_mode(0); if(pins!==24'bz) $fatal(1,"analog disabled");
         force dut.av_dis=0; check_mode(1); if(pins!==expected) $fatal(1,"return to component");
+`ifdef MISTER_ANALOG_ONLY
+        $display("PASS %0d analog-only DAC samples, OSD, RGB, YC, rejected scaling and transitions",count-13); $finish;
+`else
         $display("PASS %0d native DAC samples, OSD, RGB, HDMI, scaled, YC and mode transitions",count-13); $finish;
+`endif
     end
 endmodule

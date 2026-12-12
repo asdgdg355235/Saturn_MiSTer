@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 
-def check(tree, includes, enabled):
+def check(tree, includes, enabled, analog=False, hierarchy=None):
     from pyslang.driver import Driver
     sources = [tree / "Saturn.sv"]
     for ext in ("*.sv", "*.v"):
@@ -21,6 +21,8 @@ def check(tree, includes, enabled):
     args = ["--single-unit", "--compat", "vcs", "--ignore-unknown-modules",
             "-DMISTER_DISABLE_ALSA", "-DMISTER_DISABLE_ADAPTIVE", "-DLIGHT_SATURN", "--allow-use-before-declare", "--top", "sys_top", "--timescale=1ns/1ps",
             "--error-limit=0", *(f'-I"{p}"' for p in [tree,includes,tree/"rtl",tree/"sys"])]
+    if analog:
+        args.append("-DMISTER_ANALOG_ONLY")
     if enabled:
         args += ["-DMISTER_COMPONENT_LUT","-DMISTER_COMPONENT_M10K"]
     args += [f'"{p}"' for p in sources if "q13" not in str(p).lower()]
@@ -29,6 +31,15 @@ def check(tree, includes, enabled):
     assert driver.parseCommandLine("slang " + " ".join(args))
     assert driver.processOptions() and driver.parseAllSources()
     compilation = driver.createCompilation()
+    if hierarchy is not None:
+        from pyslang.ast import InstanceSymbol, UninstantiatedDefSymbol
+        with hierarchy.open("w") as f:
+            def visit(node):
+                if isinstance(node, InstanceSymbol):
+                    print(node.hierarchicalPath,node.definition.name,file=f)
+                elif isinstance(node, UninstantiatedDefSymbol):
+                    print(node.hierarchicalPath,node.definitionName,"external",file=f)
+            compilation.getRoot().visit(visit)
     driver.reportCompilation(compilation,True)
     driver.reportDiagnostics(False)
 

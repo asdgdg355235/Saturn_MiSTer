@@ -23,6 +23,7 @@ def main():
     parser.add_argument("converter", type=Path)
     parser.add_argument("main", type=Path)
     parser.add_argument("--profile", type=Path, help="additional hardware-specific MCL3")
+    parser.add_argument("--analog",action="store_true")
     args = parser.parse_args()
     converter = args.converter.resolve()
     arm = args.main.resolve()
@@ -60,6 +61,9 @@ def main():
         sources = [SYS / f for f in ("component_lut.sv","component_video.sv","component_upload.sv","vga_out.sv")]
         common = ["iverilog","-g2012","-DMISTER_COMPONENT_LUT"]
         primitive = ["-DMISTER_COMPONENT_M10K", TESTS / "altsyncram_model.sv"]
+        if args.analog:
+            common += ["-DMISTER_ANALOG_ONLY","-DMISTER_DISABLE_ALSA","-DMISTER_DISABLE_ADAPTIVE"]
+            sources.append(SYS / "native_vs_guard.v")
         run(*common, "-i", "-s","component_routes_tb", "-o", route_sim, *primitive, *sources,
             SYS / "sys_top.v", SYS / "scanlines.v", SYS / "osd.v", TESTS / "component_routes_tb.sv")
         rng = np.random.default_rng(23456)
