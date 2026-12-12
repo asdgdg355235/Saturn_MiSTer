@@ -247,7 +247,12 @@ end
 `ifdef SATURN_COMPONENT_ACTIVE
 wire [15:0] lut_reply;
 `endif
+`ifdef MISTER_ANALOG_ONLY
+wire native_ack;
+wire [31:0] gp_in = {1'b0, btn_user | btn[1], btn_osd | btn[0], io_dig, 8'd0, io_ver, native_ack, io_wide, io_dout | io_dout_sys
+`else
 wire [31:0] gp_in = {1'b0, btn_user | btn[1], btn_osd | btn[0], io_dig, 7'd0, ~HDMI_TX_INT, io_ver, io_ack, io_wide, io_dout | io_dout_sys
+`endif
 `ifdef SATURN_COMPONENT_ACTIVE
     | lut_reply
 `endif
@@ -273,11 +278,23 @@ wire        io_ss2 = gp_outr[20];
 wire io_fpga     = ~io_ss1 & io_ss0;
 wire io_uio      = ~io_ss1 & io_ss2;
 
+`ifdef MISTER_ANALOG_ONLY
+reg io_ack = 0;
+reg rack = 0;
+native_vs_guard vs_guard(.clk_50(FPGA_CLK2_50), .gp_out(gp_out), .core_ack(io_ack), .ack(native_ack));
+`else
 reg  io_ack;
 reg  rack;
+`endif
 wire io_strobe = ~rack & io_clk;
 
 always @(posedge clk_sys) begin
+`ifdef MISTER_ANALOG_ONLY
+    if (vs_wait && (!io_uio || !io_clk)) begin
+        rack <= 0;
+        io_ack <= 0;
+    end else
+`endif
 	if(~(io_wait | vs_wait) | io_strobe) begin
 		rack <= io_clk;
 		io_ack <= rack;
@@ -599,8 +616,15 @@ always@(posedge clk_sys) begin
 `endif
 `endif
 
+`ifdef MISTER_ANALOG_ONLY
+    // vs_fix is polarity-normalized before the OSD and video delay stages.
+    vs_d0 <= vs_fix;
+    vs_d1 <= vs_d0;
+    if (reset || !io_uio || !io_clk) vs_wait <= 0;
+`else
 	vs_d0 <= HDMI_TX_VS;
 	if(vs_d0 == HDMI_TX_VS) vs_d1 <= vs_d0;
+`endif
 
 	vs_d2 <= vs_d1;
 	if(~vs_d2 & vs_d1) vs_wait <= 0;
@@ -628,7 +652,11 @@ cyclonev_hps_interface_peripheral_uart uart
 	.txd(uart_txd)
 );
 
+`ifdef MISTER_ANALOG_ONLY
+wire [63:0] f2h_irq = {62'd0, video_sync, vs_fix};
+`else
 wire [63:0] f2h_irq = {video_sync,HDMI_TX_VS};
+`endif
 cyclonev_hps_interface_interrupts interrupts
 (
 	.irq(f2h_irq)
@@ -1929,7 +1957,11 @@ emu emu
 (
 	.CLK_50M(FPGA_CLK2_50),
 	.RESET(reset),
+`ifdef MISTER_ANALOG_ONLY
+    .HPS_BUS({f1, vs_fix,
+`else
 	.HPS_BUS({f1, HDMI_TX_VS, 
+`endif
 				 clk_100m, clk_ihdmi,
 				 ce_hpix, hde_emu, hhs_fix, hvs_fix, 
 				 io_wait, clk_sys, io_fpga, io_uio, io_strobe, io_wide, io_din, io_dout}),

@@ -61,6 +61,7 @@ set_global_assignment -name VERILOG_MACRO "MISTER_COMPONENT_M10K=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_COMPONENT_LUT=1"
 
 set_global_assignment -name VERILOG_MACRO "MISTER_ANALOG_ONLY=1"
+set_global_assignment -name VERILOG_FILE sys/native_vs_guard.v
 source sys/sys_native.tcl
 source sys/sys_analog.tcl
 source files.qip
