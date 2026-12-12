@@ -16,7 +16,10 @@ with tarfile.open(args.archive,"w:gz") as out:
         entry = tarfile.TarInfo("git-"+command[0]+".txt")
         entry.size = len(raw)
         out.addfile(entry,io.BytesIO(raw))
-    for pattern in ("Saturn.qsf","Saturn.sdc","Saturn.qpf","sys/sys_top.sdc","sys/sys.qip",
+    for pattern in ("Saturn_Analog.qsf","Saturn_Analog.qpf","sys/sys_native.tcl","sys/hdmi.qip",
+                    "sys/native_vs_guard.v","sys/pll_cfg_native.qip","tests/modes/*","tests/local_reports.tcl",
+                    "nominal-clock-model.tcl","nominal-clocks.rpt","expanded-timing.sdc",
+                    "output_files/*.sof","output_files/*.rbf","*.sha256","Saturn.qsf","Saturn.sdc","Saturn.qpf","sys/sys_top.sdc","sys/sys.qip",
                     "*.log","output_files/*.rpt","output_files/*.summary","output_files/*.smsg",
                     "files.qip","sys/sys.tcl","sys/sys_analog.tcl","sys/pll_q17.qip","rtl/pll.qip","rtl/pll/pll_0002.v",
                     "output_files/*.pin","timing/**/*.rpt","timing/**/*.txt","timing/**/*.sdc",

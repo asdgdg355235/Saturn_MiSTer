@@ -1,5 +1,11 @@
 # Run locally with quartus_sta -t after a successful Quartus 17.0 compile.
-project_open Saturn
+set project Saturn
+if {[info exists ::env(SATURN_PROJECT)]} {
+    set project $::env(SATURN_PROJECT)
+    if {$project ni {Saturn Saturn_Analog}} {error "Unexpected Saturn project"}
+}
+set scripts [file dirname [file normalize [info script]]]
+project_open $project
 create_timing_netlist
 read_sdc
 # A reviewed scenario file may update generated clocks in the timing model only.
@@ -18,6 +24,13 @@ set n 0
 foreach_in_collection op [get_available_operating_conditions] {
     set_operating_conditions $op
     update_timing_netlist
+    if {[info exists scenario] && $project eq "Saturn_Analog"} {
+        source [file join $scripts modes verify-clocks.tcl]
+    }
+    if {$n == 0 && ![info exists scenario] && $project eq "Saturn_Analog"} {
+        report_clocks -file nominal-clocks.rpt
+        write_sdc -expand expanded-timing.sdc
+    }
     set f [open [file join $folder corner-$n.txt] w]
     puts $f "model [get_operating_conditions_info $op -model]"
     puts $f "temperature [get_operating_conditions_info $op -temperature]"
@@ -36,5 +49,6 @@ foreach_in_collection op [get_available_operating_conditions] {
     close $f
     incr n
 }
+if {!$n} {error "No timing corners analyzed"}
 delete_timing_netlist
 project_close
