@@ -97,7 +97,12 @@ module emu
 	reg  [9:0] crop_size;
 	always @(posedge CLK_VIDEO) begin
 `ifndef DEBUG
+`ifdef MISTER_ANALOG_ONLY
+        // Keep the native crop switch usable without a scaler geometry report.
+        en216p <= !forced_scandoubler && !scale;
+`else
 		en216p <= ((HDMI_WIDTH == 1920) && (HDMI_HEIGHT == 1080) && !forced_scandoubler && !scale);
+`endif
 `else
 		en216p <= 0;
 `endif		

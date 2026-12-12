@@ -125,6 +125,18 @@ module sys_top
 	inout   [6:0] USER_IO
 );
 
+`ifdef MISTER_ANALOG_ONLY
+`ifdef MISTER_DUAL_SDRAM
+    ERROR_analog_only_requires_single_SDRAM invalid_configuration();
+`endif
+`ifndef MISTER_DISABLE_ALSA
+    ERROR_analog_only_requires_ALSA_disabled invalid_audio_configuration();
+`endif
+`ifdef MISTER_FB
+    ERROR_analog_only_has_no_framebuffer invalid_framebuffer_configuration();
+`endif
+`endif
+
 //////////////////////  Secondary SD  ///////////////////////////////////
 wire SD_CS, SD_CLK, SD_MOSI, SD_MISO, SD_CD;
 
@@ -252,8 +264,10 @@ wire        io_ss0 = gp_outr[18];
 wire        io_ss1 = gp_outr[19];
 wire        io_ss2 = gp_outr[20];
 
+`ifndef MISTER_ANALOG_ONLY
 `ifndef MISTER_DEBUG_NOHDMI
 	wire io_osd_hdmi = io_ss1 & ~io_ss0;
+`endif
 `endif
 
 wire io_fpga     = ~io_ss1 & io_ss0;
@@ -294,14 +308,20 @@ cyclonev_hps_interface_mpu_general_purpose h2f_gp
 
 
 reg [15:0] cfg;
+`ifndef MISTER_ANALOG_ONLY
 reg        cfg_set      = 0;
+`endif
 
+`ifdef MISTER_ANALOG_ONLY
+	wire vga_fb = 0;
+`else
 `ifdef MISTER_DEBUG_NOHDMI
 	wire    vga_fb       = 0;
 	wire    direct_video = 1;
 `else
 	wire    vga_fb       = cfg[12] | vga_force_scaler;
 	wire    direct_video = cfg[10];
+`endif
 `endif
 
 wire       audio_96k    = cfg[6];
@@ -311,37 +331,49 @@ wire       io_osd_vga   = io_ss1 & ~io_ss2;
 	wire forced_scandoubler = cfg[4];
 	wire ypbpr_en           = cfg[5];
 	wire sog                = cfg[9];
+`ifdef MISTER_ANALOG_ONLY
+	wire vga_scaler = 0;
+`else
 	`ifdef MISTER_DEBUG_NOHDMI
 		wire vga_scaler   = 0;
 	`else
 		wire vga_scaler   = cfg[2] | vga_force_scaler;
 	`endif
 `endif
+`endif
 
+`ifndef MISTER_ANALOG_ONLY
 reg        cfg_custom_t = 0;
 reg  [5:0] cfg_custom_p1;
 reg [31:0] cfg_custom_p2;
+`endif
 
 reg  [4:0] vol_att;
 initial vol_att = 5'b11111;
 reg  [1:0] vol_boost = 0;
 
+`ifndef MISTER_ANALOG_ONLY
 reg  [11:0] coef_addr;
 reg  [9:0] coef_data;
 reg        coef_wr = 0;
+`endif
 
 wire[12:0] ARX, ARY;
+`ifndef MISTER_ANALOG_ONLY
 reg [11:0] VSET = 0, HSET = 0;
 reg        FREESCALE = 0;
 reg  [2:0] scaler_flt;
 reg        lowlat = 0;
 reg        cfg_done = 0;
+`endif
 
 reg        vs_wait = 0;
 reg [11:0] vs_line = 0;
 
+`ifndef MISTER_ANALOG_ONLY
 reg        scaler_out = 0;
 reg        vrr_mode = 0;
+`endif
 wire       hdmi_blackout;
 
 reg [31:0] aflt_rate = 7056000;
@@ -353,10 +385,12 @@ reg [23:0] acy0 = -24'd6216759;
 reg [23:0] acy1 =  24'd6143386;
 reg [23:0] acy2 = -24'd2023767;
 reg        areset = 0;
+`ifndef MISTER_ANALOG_ONLY
 reg [12:0] arc1x = 0;
 reg [12:0] arc1y = 0;
 reg [12:0] arc2x = 0;
 reg [12:0] arc2y = 0;
+`endif
 reg [15:0] io_dout_sys;
 
 always@(posedge clk_sys) begin
@@ -365,6 +399,7 @@ always@(posedge clk_sys) begin
 	reg  [7:0] cnt = 0;
 	reg        vs_d0,vs_d1,vs_d2;
 	reg  [4:0] acx_att;
+`ifndef MISTER_ANALOG_ONLY
 	reg  [7:0] fb_crc;
 	reg  [1:0] sl_r;
 
@@ -373,6 +408,7 @@ always@(posedge clk_sys) begin
 
 `ifndef MISTER_DEBUG_NOHDMI
 	shadowmask_wr <= 0;
+`endif
 `endif
 
 	if(~io_uio) begin
@@ -403,6 +439,7 @@ always@(posedge clk_sys) begin
 				areset <= 1;
 				io_dout_sys <= 'b11;
 			end
+`ifndef MISTER_ANALOG_ONLY
 			if(io_din[7:0] == 'h20) io_dout_sys <= 'b11;
 `ifdef MISTER_DISABLE_ADAPTIVE
 			if(io_din[7:0] == 'h2B) io_dout_sys <= {fb_en, sl_r, 4'b0110};
@@ -414,16 +451,22 @@ always@(posedge clk_sys) begin
 `ifndef MISTER_DEBUG_NOHDMI
 			if(io_din[7:0] == 'h40) io_dout_sys <= fb_crc;
 `endif
+`endif
 			if(io_din[7:0] == 'h42) io_dout_sys <= {1'b1, frame_cnt};
+`ifndef MISTER_ANALOG_ONLY
 			if(io_din[7:0] == 'h44) io_dout_sys <= 1;
+`endif
 		end
 		else begin
 			cnt <= cnt + 1'd1;
 			if(cmd == 1) begin
 				cfg <= io_din;
+`ifndef MISTER_ANALOG_ONLY
 				cfg_set <= 1;
 				scaler_out <= 1;
+`endif
 			end
+`ifndef MISTER_ANALOG_ONLY
 			if(cmd == 'h20) begin
 				cfg_set <= 0;
 				if(cnt<8) begin
@@ -470,8 +513,10 @@ always@(posedge clk_sys) begin
 					9: LFB_STRIDE      <= io_din[13:0];
 				endcase
 			end
+`endif
 			if(cmd == 'h25) {led_overtake, led_state} <= io_din;
 			if(cmd == 'h26) vol_att <= io_din[4:0];
+`ifndef MISTER_ANALOG_ONLY
 			if(cmd == 'h27) VSET <= io_din[11:0];
 			if(cmd == 'h2A) begin
 				if(cnt[0]) {coef_wr,coef_data} <= {1'b1,io_din[9:0]};
@@ -479,6 +524,7 @@ always@(posedge clk_sys) begin
 			end
 			if(cmd == 'h2B) scaler_flt <= io_din[2:0];
 			if(cmd == 'h37) {FREESCALE,HSET} <= {io_din[15],io_din[11:0]};
+`endif
 			if(cmd == 'h38) vs_line <= io_din[11:0];
 			if(cmd == 'h39) begin
 				case(cnt[3:0])
@@ -499,6 +545,7 @@ always@(posedge clk_sys) begin
 					14: acy2[23:16]      <= io_din[7:0];
 				endcase
 			end
+`ifndef MISTER_ANALOG_ONLY
 			if(cmd == 'h3A) begin
 				case(cnt[3:0])
 					 0: arc1x <= io_din[12:0];
@@ -522,6 +569,7 @@ always@(posedge clk_sys) begin
 				endcase
 			end
 `endif
+`endif
 			if(cmd == 'h41) begin
 				case(cnt[3:0])
 `ifndef MISTER_DISABLE_YC
@@ -541,12 +589,14 @@ always@(posedge clk_sys) begin
 		end
 	end
 
+`ifndef MISTER_ANALOG_ONLY
 `ifndef MISTER_DEBUG_NOHDMI
 	fb_crc <= {LFB_EN, FB_EN, FB_FMT}
 				^ FB_WIDTH[7:0]  ^ FB_WIDTH[11:8] 
 				^ FB_HEIGHT[7:0] ^ FB_HEIGHT[11:8] 
 				^ arx[7:0] ^ arx[11:8] ^ arxy
 				^ ary[7:0] ^ ary[11:8];
+`endif
 `endif
 
 	vs_d0 <= HDMI_TX_VS;
@@ -631,6 +681,15 @@ sysmem_lite sysmem
 	.ram1_byteenable(ram_byteenable),
 	.ram1_write(ram_write),
 
+`ifdef MISTER_ANALOG_ONLY
+    // ALSA is disabled. Neither the palette DMA nor the framebuffer exists.
+    .ram2_clk(clk_audio), .ram2_address(29'd0), .ram2_burstcount(8'd1),
+    .ram2_read(1'b0), .ram2_write(1'b0), .ram2_byteenable(8'd0), .ram2_writedata(64'd0),
+    .ram2_waitrequest(), .ram2_readdata(), .ram2_readdatavalid(),
+    .vbuf_clk(clk_100m), .vbuf_address(28'd0), .vbuf_burstcount(8'd1),
+    .vbuf_read(1'b0), .vbuf_write(1'b0), .vbuf_byteenable(16'd0), .vbuf_writedata(128'd0),
+    .vbuf_waitrequest(), .vbuf_readdata(), .vbuf_readdatavalid()
+`else
 	//64-bit DDR3 RAM access
 	.ram2_clk(clk_audio),
 	.ram2_address(ram2_address),
@@ -655,8 +714,13 @@ sysmem_lite sysmem
 	.vbuf_readdata(vbuf_readdata),
 	.vbuf_readdatavalid(vbuf_readdatavalid),
 	.vbuf_read(vbuf_read)
+`endif
 );
 
+`ifdef MISTER_ANALOG_ONLY
+wire freeze, bob_deint;
+assign led_locked = 1'b0;
+`else
 wire [28:0] ram2_address;
 wire  [7:0] ram2_burstcount;
 wire  [7:0] ram2_byteenable;
@@ -1133,6 +1197,7 @@ reg  [31:0] adj_data;
 `else
 	wire cfg_ready = 1;
 `endif
+`endif
 
 assign HDMI_I2C_SCL = hdmi_scl_en ? 1'b0 : 1'bZ;
 assign HDMI_I2C_SDA = hdmi_sda_en ? 1'b0 : 1'bZ;
@@ -1146,6 +1211,10 @@ cyclonev_hps_interface_peripheral_i2c hdmi_i2c
 	.sda(HDMI_I2C_SDA)
 );
 
+`ifdef MISTER_ANALOG_ONLY
+// Keep the HPS open-drain control bus above for Main's ADV7513 probe.
+assign {HDMI_TX_CLK, HDMI_TX_DE, HDMI_TX_HS, HDMI_TX_VS, HDMI_TX_D} = 28'd0;
+`else
 `ifndef MISTER_DEBUG_NOHDMI
 	`ifdef MISTER_FB
 	reg dis_output;
@@ -1346,11 +1415,15 @@ assign HDMI_TX_HS = hdmi_out_hs;
 assign HDMI_TX_VS = hdmi_out_vs;
 assign HDMI_TX_DE = hdmi_out_de;
 assign HDMI_TX_D  = hdmi_out_d;
+`endif
 
 /////////////////////////  VGA output  //////////////////////////////////
 
 `ifndef MISTER_DUAL_SDRAM
 	wire vga_tx_clk;
+`ifdef MISTER_ANALOG_ONLY
+	assign vga_tx_clk = clk_vid;
+`else
 	`ifndef MISTER_DEBUG_NOHDMI
 		cyclonev_clkselect vga_clk_sw
 		( 
@@ -1361,6 +1434,7 @@ assign HDMI_TX_D  = hdmi_out_d;
 	`else
 		assign vga_tx_clk = clk_vid;
 	`endif
+`endif
 
 	wire VGA_TX_CLK;
 	altddio_out
@@ -1493,6 +1567,7 @@ reg  [39:0] PhaseInc;
 
 
 	wire VGA_DISABLE;
+`ifndef MISTER_ANALOG_ONLY
 	wire [23:0] vgas_o;
 	wire vgas_hs, vgas_vs, vgas_cs, vgas_de;
 	`ifndef MISTER_DEBUG_NOHDMI
@@ -1514,6 +1589,7 @@ reg  [39:0] PhaseInc;
 	`else
 		assign {vgas_o, vgas_hs, vgas_vs, vgas_cs, vgas_de} = 0;
 	`endif
+`endif
 
 	wire [23:0] vga_o, vga_o_t;
 	wire vga_hs, vga_vs, vga_cs, vga_de, vga_hs_t, vga_vs_t, vga_cs_t, vga_de_t;
@@ -1560,6 +1636,19 @@ reg  [39:0] PhaseInc;
 		assign {vga_o, vga_hs, vga_vs, vga_cs, vga_de } =  {vga_o_t, vga_hs_t, vga_vs_t, vga_cs_t, vga_de_t } ;
 	`endif
 
+`ifdef MISTER_ANALOG_ONLY
+    wire vgas_en = 1'b0;
+    wire cs1 = vga_cs;
+    wire de1 = vga_de;
+    assign VGA_VS = av_dis ? 1'bz : ((VGA_DISABLE | ~vga_vs | csync_en) & subcarrier_out);
+    assign VGA_HS = av_dis ? 1'bz : (VGA_DISABLE | (csync_en ? ~vga_cs : ~vga_hs));
+    assign VGA_R = av_dis ? 6'bz : VGA_DISABLE ? 6'd0 : vga_o[23:18];
+    assign VGA_G = av_dis ? 6'bz : VGA_DISABLE ? 6'd0 : vga_o[15:10];
+    assign VGA_B = av_dis ? 6'bz : VGA_DISABLE ? 6'd0 : vga_o[7:2];
+    wire [1:0] vga_r = VGA_DISABLE ? 2'd0 : vga_o[17:16];
+    wire [1:0] vga_g = VGA_DISABLE ? 2'd0 : vga_o[9:8];
+    wire [1:0] vga_b = VGA_DISABLE ? 2'd0 : vga_o[1:0];
+`else
 	wire vgas_en = vga_fb | vga_scaler;
 
 	wire cs1 = vgas_en ? vgas_cs : vga_cs;
@@ -1574,6 +1663,7 @@ reg  [39:0] PhaseInc;
 	wire [1:0] vga_r  = vgas_en ? vgas_o[17:16] : VGA_DISABLE ? 2'd0 : vga_o[17:16];
 	wire [1:0] vga_g  = vgas_en ? vgas_o[9:8]   : VGA_DISABLE ? 2'd0 : vga_o[9:8];
 	wire [1:0] vga_b  = vgas_en ? vgas_o[1:0]   : VGA_DISABLE ? 2'd0 : vga_o[1:0];
+`endif
 `endif
 
 reg video_sync = 0;
@@ -1610,7 +1700,12 @@ assign SDCD_SPDIF = (mcp_en & ~spdif) ? 1'b0 : 1'bZ;
 
 `endif
 
+`ifdef MISTER_ANALOG_ONLY
+wire dac_bclk, dac_lrclk, dac_data;
+assign {HDMI_MCLK, HDMI_SCLK, HDMI_LRCLK, HDMI_I2S} = 4'd0;
+`else
 assign HDMI_MCLK = clk_audio;
+`endif
 wire clk_audio;
 
 pll_audio pll_audio
@@ -1649,9 +1744,15 @@ audio_out audio_out
 	.alsa_r(alsa_r),
 `endif
 
+`ifdef MISTER_ANALOG_ONLY
+	.i2s_bclk(dac_bclk),
+	.i2s_lrclk(dac_lrclk),
+	.i2s_data(dac_data),
+`else
 	.i2s_bclk(HDMI_SCLK),
 	.i2s_lrclk(HDMI_LRCLK),
 	.i2s_data(HDMI_I2S),
+`endif
 `ifndef MISTER_DUAL_SDRAM
 	.dac_l(analog_l),
 	.dac_r(analog_r),
@@ -1662,9 +1763,15 @@ audio_out audio_out
 `ifndef MISTER_DUAL_SDRAM
 	reg aud_spdif_q, aud_r_q, aud_l_q;
 	always @(posedge clk_audio) begin
+`ifdef MISTER_ANALOG_ONLY
+		aud_spdif_q <= (SW[0] | mcp_en) ? dac_lrclk : spdif;
+		aud_r_q     <= (SW[0] | mcp_en) ? dac_data   : analog_r;
+		aud_l_q     <= (SW[0] | mcp_en) ? dac_bclk  : analog_l;
+`else
 		aud_spdif_q <= (SW[0] | mcp_en) ? HDMI_LRCLK : spdif;
 		aud_r_q     <= (SW[0] | mcp_en) ? HDMI_I2S   : analog_r;
 		aud_l_q     <= (SW[0] | mcp_en) ? HDMI_SCLK  : analog_l;
+`endif
 	end
 
 	assign AUDIO_SPDIF = av_dis ? 1'bZ : aud_spdif_q;
@@ -1716,10 +1823,17 @@ audio_out audio_out
 
 assign USER_IO[0] =                       !user_out[0]  ? 1'b0 : 1'bZ;
 assign USER_IO[1] =                       !user_out[1]  ? 1'b0 : 1'bZ;
+`ifdef MISTER_ANALOG_ONLY
+assign USER_IO[2] = !(SW[1] ? dac_data   : user_out[2]) ? 1'b0 : 1'bZ;
+assign USER_IO[3] =                       !user_out[3]  ? 1'b0 : 1'bZ;
+assign USER_IO[4] = !(SW[1] ? dac_bclk  : user_out[4]) ? 1'b0 : 1'bZ;
+assign USER_IO[5] = !(SW[1] ? dac_lrclk : user_out[5]) ? 1'b0 : 1'bZ;
+`else
 assign USER_IO[2] = !(SW[1] ? HDMI_I2S   : user_out[2]) ? 1'b0 : 1'bZ;
 assign USER_IO[3] =                       !user_out[3]  ? 1'b0 : 1'bZ;
 assign USER_IO[4] = !(SW[1] ? HDMI_SCLK  : user_out[4]) ? 1'b0 : 1'bZ;
 assign USER_IO[5] = !(SW[1] ? HDMI_LRCLK : user_out[5]) ? 1'b0 : 1'bZ;
+`endif
 assign USER_IO[6] =                       !user_out[6]  ? 1'b0 : 1'bZ;
 
 assign user_in[0] =         USER_IO[0];
@@ -1783,6 +1897,7 @@ wire uart_txd;
 
 wire osd_status;
 
+`ifndef MISTER_ANALOG_ONLY
 wire        fb_en;
 wire  [4:0] fb_fmt;
 wire [11:0] fb_width;
@@ -1807,6 +1922,7 @@ wire [13:0] fb_stride;
 	assign fb_height = 0;
 	assign fb_base = 0;
 	assign fb_stride = 0;
+`endif
 `endif
 
 emu emu
@@ -1834,17 +1950,25 @@ emu emu
 	.VGA_DISABLE(VGA_DISABLE),
 `endif
 
+`ifdef MISTER_ANALOG_ONLY
+    .HDMI_WIDTH(12'd0), .HDMI_HEIGHT(12'd0),
+`else
 	.HDMI_WIDTH(direct_video ? 12'd0 : hdmi_width),
 	.HDMI_HEIGHT(direct_video ? 12'd0 : hdmi_height),
+`endif
 	.HDMI_FREEZE(freeze),
 	.HDMI_BLACKOUT(hdmi_blackout),
 	.HDMI_BOB_DEINT(bob_deint),
 
+`ifdef MISTER_ANALOG_ONLY
+    .LFB_FMT(6'd0), .LFB_BASE(32'd0), .LFB_WIDTH(12'd0), .LFB_HEIGHT(12'd0), .LFB_STRIDE(14'd0),
+`else
 	.LFB_FMT(LFB_FMT),
 	.LFB_BASE(LFB_BASE),
 	.LFB_WIDTH(LFB_WIDTH),
 	.LFB_HEIGHT(LFB_HEIGHT),
 	.LFB_STRIDE(LFB_STRIDE),
+`endif
 
 	.CLK_VIDEO(clk_vid),
 	.CE_PIXEL(ce_pix),
